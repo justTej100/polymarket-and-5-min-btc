@@ -67,10 +67,32 @@ def env_creds() -> Optional[EnvCreds]:
     return EnvCreds(private_key=private_key, funder=funder, signature_type=signature_type)
 
 
+def copyable_strategies() -> list:
+    """Strategies the real-money copier may mirror (never RL policies)."""
+    return [s for s in STRATEGIES if getattr(s, "copyable", True)]
+
+
+def is_copyable(strategy_id: Optional[str]) -> bool:
+    strategy = STRATEGIES_BY_ID.get(strategy_id or "")
+    return strategy is not None and getattr(strategy, "copyable", True)
+
+
+def control_token() -> str:
+    """Secret the browser must present before it may change copy settings.
+
+    Empty means remote control is off: copying can then only be configured
+    through environment variables.
+    """
+    return (os.environ.get("COPY_CONTROL_TOKEN") or "").strip()
+
+
 class CopyTrader:
     def __init__(self) -> None:
         self._enabled = os.environ.get("COPY_TRADING_ENABLED") == "true"
-        self._strategy_id = os.environ.get("COPY_STRATEGY_ID") or STRATEGIES[0].id
+        env_strategy = os.environ.get("COPY_STRATEGY_ID")
+        self._strategy_id = (
+            env_strategy if is_copyable(env_strategy) else copyable_strategies()[0].id
+        )
         try:
             self._stake_usd = float(os.environ.get("COPY_STAKE_USD") or "5")
         except ValueError:
@@ -95,6 +117,8 @@ class CopyTrader:
             return
         if not self._enabled or trade.strategy_id != self._strategy_id:
             return
+        if not is_copyable(trade.strategy_id):
+            return  # belt and braces: RL policies never reach a real order
         self._loop.create_task(self._safe_mirror(trade))
 
     async def _safe_mirror(self, trade: PaperTrade) -> None:
@@ -106,12 +130,29 @@ class CopyTrader:
 
     # -- config --------------------------------------------------------------
 
+    def get_public_status(self) -> dict:
+        """What every visitor may see: whether copying exists and is on.
+
+        No wallet address, order log, errors, strategy or stake -- those
+        are only sent to connections that presented the control token.
+        """
+        available = env_creds() is not None
+        return {
+            "available": available,
+            "enabled": self._enabled and available,
+            "controlEnabled": bool(control_token()),
+            "authorized": False,
+        }
+
     def get_status(self) -> dict:
-        strategy = STRATEGIES_BY_ID.get(self._strategy_id) or STRATEGIES[0]
+        """Full status, for authorized connections only."""
+        strategy = STRATEGIES_BY_ID.get(self._strategy_id) or copyable_strategies()[0]
         available = env_creds() is not None
         return {
             "available": available,  # credentials present in .env
             "enabled": self._enabled and available,
+            "controlEnabled": bool(control_token()),
+            "authorized": True,
             "strategyId": strategy.id,
             "strategyName": strategy.name,
             "stakeUsd": self._stake_usd,
@@ -119,7 +160,7 @@ class CopyTrader:
             "address": self._address,
             "orders": self._orders[:ORDER_LOG_LIMIT],
             "lastError": self._last_error,
-            "strategies": [{"id": s.id, "name": s.name} for s in STRATEGIES],
+            "strategies": [{"id": s.id, "name": s.name} for s in copyable_strategies()],
         }
 
     def set_config(
@@ -128,7 +169,7 @@ class CopyTrader:
         strategy_id: Optional[str] = None,
         stake_usd: Optional[float] = None,
     ) -> dict:
-        if strategy_id and strategy_id in STRATEGIES_BY_ID:
+        if strategy_id and is_copyable(strategy_id):
             self._strategy_id = strategy_id
         if stake_usd is not None and stake_usd == stake_usd:  # not NaN
             self._stake_usd = min(MAX_STAKE_USD, max(MIN_STAKE_USD, float(stake_usd)))

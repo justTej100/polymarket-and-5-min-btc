@@ -201,6 +201,10 @@ def test_payload_is_json_serialisable_and_complete(pipeline):
     assert decoded["paper"]["startingBankroll"] == STARTING_BANKROLL
     assert decoded["copy"]["enabled"] is False  # off unless .env says otherwise
     assert decoded["copy"]["available"] is False
+    # The broadcast is public: nothing that identifies the account or its trades.
+    for private_key in ("address", "orders", "lastError", "strategyId", "stakeUsd"):
+        assert private_key not in decoded["copy"]
+    assert decoded["copy"]["authorized"] is False
     assert len(decoded["history"]) > 1
 
 

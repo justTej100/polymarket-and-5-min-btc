@@ -96,6 +96,9 @@ class Strategy:
     id: str = ""
     name: str = ""
     description: str = ""
+    # Whether the real-money copy trader may mirror this strategy. Learned
+    # (RL) policies set this to False: they are paper-trading only.
+    copyable: bool = True
 
     def evaluate(self, snapshot: MarketSnapshot, history: MarketHistory) -> Signal:
         raise NotImplementedError

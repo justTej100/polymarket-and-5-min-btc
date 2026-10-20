@@ -323,7 +323,7 @@ class LiveRunner:
             "snapshot": snapshot.to_dict(),
             "signals": [{k: v for k, v in s.items() if k != "_signal"} for s in signals],
             "paper": paper_engine.get_public_state(snapshot),
-            "copy": copy_trader.get_status(),
+            "copy": copy_trader.get_public_status(),
         }
         if include_history:
             payload["history"] = [s.to_dict() for s in history]
