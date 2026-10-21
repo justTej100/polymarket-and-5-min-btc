@@ -14,12 +14,18 @@ the live feed share a single port with nothing but the standard library and
     GET /healthz          -> plaintext ok
     WS  /ws               -> live JSON snapshots, and copy-trading commands back
 
+Security: the WebSocket refuses cross-site browser origins, and copy-trading
+commands are ignored unless the connection first presents COPY_CONTROL_TOKEN.
+Connections without the token only see whether copying exists and is on --
+never the wallet address, order log, strategy or stake.
+
 Run it with `uv run polymarket/server.py` or `docker compose up --watch`.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import mimetypes
@@ -29,6 +35,7 @@ import sys
 from http import HTTPStatus
 from pathlib import Path
 from typing import Optional, Union
+from urllib.parse import urlsplit
 
 # Allow `python polymarket/server.py` as well as `python -m polymarket.server`.
 if __package__ in (None, ""):
@@ -39,12 +46,13 @@ from websockets.datastructures import Headers  # noqa: E402
 from websockets.http11 import Response  # noqa: E402
 
 from polymarket.engine.backtest import build_backtest_payload  # noqa: E402
-from polymarket.engine.copy_trading import copy_trader  # noqa: E402
+from polymarket.engine.copy_trading import control_token, copy_trader  # noqa: E402
 from polymarket.engine.runner import runner  # noqa: E402
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 WS_PATH = "/ws"
 BACKTEST_PATH = "/api/backtest"
+MAX_AUTH_FAILURES = 5  # per connection, then it is closed
 
 log = logging.getLogger("server")
 
@@ -86,6 +94,33 @@ def _response(
     return Response(status.value, status.phrase, headers, body)
 
 
+def _allowed_extra_origins() -> set[str]:
+    raw = os.environ.get("ALLOWED_ORIGINS") or ""
+    return {o.strip().rstrip("/").lower() for o in raw.split(",") if o.strip()}
+
+
+def origin_allowed(origin: Optional[str], host: Optional[str]) -> bool:
+    """Blocks cross-site WebSocket hijacking.
+
+    Browsers always send Origin on a WebSocket handshake, so a page on another
+    site connecting to this server is refused. Non-browser clients send no
+    Origin; they are let through but still need the control token for
+    anything other than reading public data.
+    """
+    if origin is None:
+        return True
+    origin = origin.strip().rstrip("/").lower()
+    if origin in _allowed_extra_origins():
+        return True
+    if not host:
+        return False
+    try:
+        origin_host = urlsplit(origin).netloc
+    except ValueError:
+        return False
+    return origin_host == host.strip().lower()
+
+
 async def process_request(
     connection: ServerConnection, request
 ) -> Union[Response, None]:
@@ -93,6 +128,9 @@ async def process_request(
     path = request.path.split("?", 1)[0]
 
     if path == WS_PATH:
+        if not origin_allowed(request.headers.get("Origin"), request.headers.get("Host")):
+            log.warning("refused WebSocket from origin %r", request.headers.get("Origin"))
+            return _response(HTTPStatus.FORBIDDEN, b"Forbidden origin", "text/plain; charset=utf-8")
         return None
 
     if path == "/healthz":
@@ -121,7 +159,7 @@ async def process_request(
             return _response(HTTPStatus.OK, body, "application/json; charset=utf-8")
         except Exception as err:  # noqa: BLE001
             log.exception("backtest failed: %s", err)
-            body = json.dumps({"error": str(err)}).encode("utf-8")
+            body = json.dumps({"error": "backtest failed"}).encode("utf-8")
             return _response(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
                 body,
@@ -145,32 +183,83 @@ async def process_request(
 # ---------------------------------------------------------------------------
 
 _clients: set[ServerConnection] = set()
+_authorized: set[ServerConnection] = set()  # presented COPY_CONTROL_TOKEN
+_auth_failures: dict[ServerConnection, int] = {}
+
+
+def _with_private_copy(payload: dict) -> dict:
+    """The same payload with the full copy status, for authorized clients."""
+    return {**payload, "copy": copy_trader.get_status()}
 
 
 async def _broadcast(payload: dict) -> None:
     if not _clients:
         return
-    message = json.dumps(payload)
+    public_message = json.dumps(payload)
+    private_message = json.dumps(_with_private_copy(payload)) if _authorized else None
     for client in list(_clients):
+        message = private_message if client in _authorized else public_message
         try:
             await client.send(message)
         except Exception:  # noqa: BLE001 -- a dropped client is not an error
-            _clients.discard(client)
+            _forget(client)
+
+
+def _forget(connection: ServerConnection) -> None:
+    _clients.discard(connection)
+    _authorized.discard(connection)
+    _auth_failures.pop(connection, None)
+
+
+def token_matches(candidate: object) -> bool:
+    """Constant-time check against COPY_CONTROL_TOKEN; never true when unset."""
+    expected = control_token()
+    if not expected or not isinstance(candidate, str):
+        return False
+    return hmac.compare_digest(candidate.encode("utf-8"), expected.encode("utf-8"))
+
+
+async def _handle_auth(connection: ServerConnection, token: object) -> None:
+    if token_matches(token):
+        _authorized.add(connection)
+        _auth_failures.pop(connection, None)
+        log.info("copy-trading control unlocked for a connection")
+        await connection.send(
+            json.dumps({"type": "auth", "ok": True, "copy": copy_trader.get_status()})
+        )
+        return
+
+    failures = _auth_failures.get(connection, 0) + 1
+    _auth_failures[connection] = failures
+    log.warning("rejected copy-trading token (%d/%d)", failures, MAX_AUTH_FAILURES)
+    await connection.send(json.dumps({"type": "auth", "ok": False}))
+    if failures >= MAX_AUTH_FAILURES:
+        await connection.close(code=1008, reason="too many failed attempts")
 
 
 async def _handle_client_message(connection: ServerConnection, raw: str) -> None:
-    """The browser's only upstream channel: copy-trading configuration.
+    """The browser's only upstream channel: unlocking and copy-trading config.
 
     Credentials themselves never travel this way -- they are read server-side
-    from .env and nothing here can set them. This mirrors POST /api/copy from
-    the original app; it rides the existing socket so the process needs just
-    one port.
+    from .env and nothing here can set them. A connection must first send
+    {"type": "auth", "token": ...} with COPY_CONTROL_TOKEN; copy_config from
+    any other connection is ignored.
     """
     try:
         message = json.loads(raw)
     except (json.JSONDecodeError, TypeError):
         return
-    if not isinstance(message, dict) or message.get("type") != "copy_config":
+    if not isinstance(message, dict):
+        return
+
+    if message.get("type") == "auth":
+        await _handle_auth(connection, message.get("token"))
+        return
+
+    if message.get("type") != "copy_config":
+        return
+    if connection not in _authorized:
+        await connection.send(json.dumps({"type": "auth", "ok": False, "required": True}))
         return
 
     enabled = message.get("enabled")
@@ -180,7 +269,11 @@ async def _handle_client_message(connection: ServerConnection, raw: str) -> None
     status = copy_trader.set_config(
         enabled=enabled if isinstance(enabled, bool) else None,
         strategy_id=strategy_id if isinstance(strategy_id, str) else None,
-        stake_usd=float(stake_usd) if isinstance(stake_usd, (int, float)) else None,
+        stake_usd=(
+            float(stake_usd)
+            if isinstance(stake_usd, (int, float)) and not isinstance(stake_usd, bool)
+            else None
+        ),
     )
     await connection.send(json.dumps({"type": "copy", "copy": status}))
 
@@ -202,7 +295,7 @@ async def ws_handler(connection: ServerConnection) -> None:
     except Exception:  # noqa: BLE001 -- normal disconnects land here too
         pass
     finally:
-        _clients.discard(connection)
+        _forget(connection)
         log.info("browser disconnected (%d live)", len(_clients))
 
 
