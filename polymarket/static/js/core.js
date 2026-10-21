@@ -12,6 +12,31 @@
   var BOARD_HEIGHT = 340;
   var BASELINE_Y = BOARD_HEIGHT / 2;
   var ZONE_PADDING = 28;
+  // The copy-trading control token lives in sessionStorage only: it is gone
+  // when the tab closes and is never put in a URL.
+  var TOKEN_KEY = "copyControlToken";
+
+  function storedToken() {
+    try {
+      return sessionStorage.getItem(TOKEN_KEY);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function storeToken(token) {
+    try {
+      if (token) sessionStorage.setItem(TOKEN_KEY, token);
+      else sessionStorage.removeItem(TOKEN_KEY);
+    } catch (err) {
+      // storage unavailable: the token just won't survive a reconnect
+    }
+  }
+
+  function sendAuth(token) {
+    if (!token || !state.socket || state.socket.readyState !== WebSocket.OPEN) return;
+    state.socket.send(JSON.stringify({ type: "auth", token: token }));
+  }
 
   var state = {
     history: [],
@@ -24,6 +49,7 @@
     sortKey: "cash",
     positionedOnly: false,
     confirmingCopy: false,
+    authError: null,
     stakeDirty: false,
     features: {},
     socket: null,
@@ -737,10 +763,19 @@
       ? state.copy.address.slice(0, 6) + "..." + state.copy.address.slice(-4)
       : "";
 
+    var authorized = !!state.copy.authorized;
     el("copy-setup").hidden = state.copy.available;
-    el("copy-live").hidden = !state.copy.available;
+    el("copy-locked").hidden = !state.copy.available || authorized;
+    el("copy-live").hidden = !state.copy.available || !authorized;
 
-    if (state.copy.available) {
+    if (state.copy.available && !authorized) {
+      el("copy-unlock-form").hidden = !state.copy.controlEnabled;
+      el("copy-lock-note").textContent = state.copy.controlEnabled
+        ? state.authError || "Enter the control token to manage copy trading."
+        : "Browser control is off. Set COPY_CONTROL_TOKEN in .env and restart to manage copy trading here.";
+    }
+
+    if (state.copy.available && authorized) {
       var select = el("copy-strategy");
       if (select.options.length !== state.copy.strategies.length) {
         select.textContent = "";
@@ -809,7 +844,7 @@
 
     var orders = el("copy-orders");
     orders.textContent = "";
-    state.copy.orders.forEach(function (order) {
+    (state.copy.orders || []).forEach(function (order) {
       var row = document.createElement("div");
       row.className = "copy__order copy__order--" + order.status;
       var time = document.createElement("span");
@@ -857,6 +892,19 @@
       });
     }
 
+    if (has("copy-unlock-form")) {
+      el("copy-unlock-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        var input = el("copy-token");
+        var token = input.value.trim();
+        if (!token) return;
+        storeToken(token);
+        input.value = "";
+        state.authError = null;
+        sendAuth(token);
+      });
+    }
+
     if (has("copy-stake")) {
       var stake = el("copy-stake");
       stake.addEventListener("input", function () {
@@ -898,6 +946,21 @@
       return;
     }
 
+    if (message.type === "auth") {
+      if (message.ok) {
+        state.authError = null;
+        state.copy = message.copy;
+      } else {
+        storeToken(null);
+        if (state.copy) state.copy.authorized = false;
+        state.authError = message.required
+          ? "Your session is locked. Enter the control token again."
+          : "That token was not accepted.";
+      }
+      renderCopy();
+      return;
+    }
+
     var isFullHistory = false;
     if (message.history) {
       state.history = message.history;
@@ -932,6 +995,8 @@
     state.socket.addEventListener("open", function () {
       state.reconnectDelay = 1000;
       renderStatus(true);
+      // Re-unlock after a reconnect if this tab already has the token.
+      if (state.features.copy) sendAuth(storedToken());
     });
 
     state.socket.addEventListener("message", function (event) {

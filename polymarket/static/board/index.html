@@ -134,6 +134,23 @@ POLYMARKET_SIGNATURE_TYPE="1"       # 1 = email login (default), 2 = browser wal
           </p>
         </div>
 
+        <div class="copy__locked" id="copy-locked" hidden>
+          <p class="copy__setup-lead" id="copy-lock-note"></p>
+          <form class="copy__unlock" id="copy-unlock-form" hidden>
+            <label class="copy__field">
+              <span class="copy__field-label">Control token</span>
+              <input
+                type="password"
+                id="copy-token"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="COPY_CONTROL_TOKEN from .env"
+              />
+            </label>
+            <button type="submit" class="copy__toggle" id="copy-unlock">Unlock</button>
+          </form>
+        </div>
+
         <div id="copy-live" hidden>
           <div class="copy__controls">
             <label class="copy__field">
