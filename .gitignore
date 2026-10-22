@@ -19,3 +19,6 @@ __pycache__/
 .idea/
 .vscode/
 *.log
+
+# Recorded windows downloaded from R2 (or written locally by the recorder)
+data/cache/
