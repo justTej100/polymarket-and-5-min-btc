@@ -98,10 +98,20 @@ Off by default until credentials are in `.env` and copying is enabled in the UI
 POLYMARKET_PRIVATE_KEY="0x..."
 POLYMARKET_FUNDER_ADDRESS="0x..."
 POLYMARKET_SIGNATURE_TYPE="1"
+COPY_CONTROL_TOKEN="<long random string>"
 ```
 
-Safety rails: keys env-only, confirm click, $500 max per trade, FOK market orders
-via `py-clob-client`.
+Safety rails:
+
+- Keys are read from env only and never sent to the browser.
+- The Copy Trading panel is locked until you enter `COPY_CONTROL_TOKEN` (set it
+  in `.env`; without it, copying can only be configured through env vars).
+  Visitors without the token see only whether copying is on, never the wallet
+  address, orders, strategy or stake.
+- The WebSocket refuses connections from other sites' pages (extra origins via
+  `ALLOWED_ORIGINS`).
+- Confirm click, $500 max per trade, FOK market orders via `py-clob-client`.
+- Strategies marked `copyable = False` (all RL policies) can never be copied.
 
 ## Tests
 

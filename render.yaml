@@ -28,3 +28,5 @@ services:
         value: "5"
       - key: COPY_TRADING_ENABLED
         value: "false"
+      - key: COPY_CONTROL_TOKEN
+        sync: false
