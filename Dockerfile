@@ -19,6 +19,7 @@ RUN uv sync --frozen --no-dev
 
 # Application layer.
 COPY polymarket ./polymarket
+COPY data ./data
 
 ENV PATH="/app/.venv/bin:$PATH" \
     HOST=0.0.0.0 \

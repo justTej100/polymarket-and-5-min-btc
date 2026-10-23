@@ -23,6 +23,7 @@ from ..db.client import db
 from ..feed.chainlink_ws import ChainlinkStream, PriceTick
 from ..feed.clob_ws import ClobBookStream, TokenQuote, seed_order_books
 from ..feed.gamma_client import ActiveMarketMeta, fetch_btc_market_for_window, window_start_sec
+from ..feed.recorder import recorder
 from ..feed.state import market_state
 from ..strategies import STRATEGIES
 from ..strategies.base import MarketHistory, MarketSnapshot
@@ -168,6 +169,7 @@ def _emit_snapshot(timestamp_ms: Optional[int] = None) -> None:
     if snapshot is None:
         return
     market_state.update(snapshot)
+    recorder.observe(snapshot)
     paper_engine.on_snapshot(snapshot, market_state.get_history())
 
 
@@ -187,6 +189,7 @@ class LiveRunner:
         self._dirty = asyncio.Event()
         self._broadcast_handlers: list[BroadcastHandler] = []
         self._latest_signals: list[dict] = []
+        self._background: set[asyncio.Task] = set()
 
     def on_broadcast(self, handler: BroadcastHandler) -> None:
         self._broadcast_handlers.append(handler)
@@ -238,6 +241,7 @@ class LiveRunner:
             S.price_to_beat_pending = False
             S.quotes.clear()
             market_state.reset()
+            recorder.begin(market)
             db.reset_directions()
             _resolve_price_to_beat()
             log.info("active window %s (%s)", market.slug, market.question)
@@ -278,6 +282,7 @@ class LiveRunner:
 
             # Settle every paper position at the final print before the reset.
             final_snapshot = market_state.get_latest()
+            outcome = None
             if final_snapshot is not None:
                 paper_engine.on_window_end(final_snapshot)
                 outcome = (
@@ -286,6 +291,13 @@ class LiveRunner:
                     else "DOWN"
                 )
                 await db.resolve_market(final_snapshot.condition_id, outcome)
+
+            # Save the finished window for offline RL (off the event loop).
+            record = recorder.finish(outcome)
+            if record is not None:
+                task = asyncio.create_task(recorder.upload(record))
+                self._background.add(task)  # keep a reference until it finishes
+                task.add_done_callback(self._background.discard)
 
             await self._activate_window(next_start)
 
@@ -386,6 +398,7 @@ class LiveRunner:
         immediately -- the page is served while the feeds are still coming up."""
         loop = asyncio.get_running_loop()
         copy_trader.attach(loop)
+        recorder.configure_from_env()
         await db.connect()
 
         btc = ChainlinkStream("btc/usd", self._on_btc_ticks)
