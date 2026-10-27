@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reinforcement Learning on Polymarket's 5-Minute BTC Markets</title>
+    <meta
+      name="description"
+      content="Every major method from Sutton & Barto, applied to Polymarket's 5-minute Bitcoin Up/Down markets."
+    />
+    <link rel="stylesheet" href="assets/style.css" />
+    <script>
+      window.MathJax = { tex: { inlineMath: [["\\(", "\\)"]], displayMath: [["\\[", "\\]"]] } };
+    </script>
+    <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+  </head>
+  <body>
+    <div class="topbar">
+      <button class="btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="drawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" /></svg>
+        Menu
+      </button>
+      <a class="btn" href="https://github.com/justTej100/polymarket-and-5-min-btc" aria-label="View this project on GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+          />
+        </svg>
+        GitHub
+      </a>
+    </div>
+
+    <nav class="drawer" id="drawer" aria-label="Contents">
+      <p class="drawer__title">Contents</p>
+      <div id="drawer-links"></div>
+    </nav>
+
+    <main>
+      <h1 id="top" data-toc="Reinforcement Learning on 5-Minute BTC Markets">
+        Reinforcement Learning on Polymarket's 5-Minute BTC Markets
+      </h1>
+      <p class="subtitle">
+        A chapter-by-chapter tour of Sutton &amp; Barto against a live prediction market
+      </p>
+      <p class="byline">Work in progress: methods implemented, data recording, results pending.</p>
+
+      <h2 id="abstract">Abstract</h2>
+      <p>
+        Polymarket lists a new market every five minutes asking one question:
+        <strong>will Bitcoin be higher or lower</strong> when the window closes than when it opened?
+        We treat each window as an episode of a Markov decision process. An agent watches the Chainlink BTC
+        price and the market's order book every second, and may buy one share of UP or DOWN, hold it, or sell
+        it back. We implement <strong>every major method from Sutton &amp; Barto's
+        <em>Reinforcement Learning: An Introduction</em></strong> (chapters 2–13) from scratch: bandits, dynamic
+        programming, Monte Carlo, temporal-difference learning, n-step methods, planning, function approximation,
+        off-policy learning, eligibility traces, and policy gradients. All of them are trained on recorded windows
+        and compared against <strong>nine hand-written trading rules</strong> on held-out data. A method only counts
+        as beating the market if its profit after fees is positive, statistically distinguishable from zero, and
+        ahead of every rule. <strong>Results will appear here once enough windows are recorded.</strong>
+      </p>
+
+      <h2 id="contents">Table of Contents</h2>
+      <div class="toc-static">
+        <p>1. Introduction &amp; Problem Overview</p>
+        <ul>
+          <li><a href="#market">1.1 The Market</a></li>
+          <li><a href="#objectives">1.2 Objectives</a></li>
+          <li><a href="#mdp">1.3 The Problem as an MDP</a></li>
+          <li><a href="#hard">1.4 Why This Is Hard</a></li>
+        </ul>
+        <p>2. Data</p>
+        <ul>
+          <li><a href="#recording">2.1 Recording Ticks</a></li>
+          <li><a href="#features">2.2 State Features</a></li>
+          <li><a href="#fills">2.3 Fills and Fees</a></li>
+          <li><a href="#split">2.4 Train / Validation / Test Split</a></li>
+        </ul>
+        <p>3. Methods: Sutton &amp; Barto, Chapter by Chapter</p>
+        <ul>
+          <li><a href="#book">3.0 How the Book Is Organised</a></li>
+          <li><a href="#ch2">3.1 Chapter 2: Multi-armed Bandits</a></li>
+          <li><a href="#ch4">3.2 Chapters 3–4: MDPs and Dynamic Programming</a></li>
+          <li><a href="#ch5">3.3 Chapter 5: Monte Carlo Methods</a></li>
+          <li><a href="#ch6">3.4 Chapter 6: Temporal-Difference Learning</a></li>
+          <li><a href="#ch7">3.5 Chapter 7: n-step Bootstrapping</a></li>
+          <li><a href="#ch8">3.6 Chapter 8: Planning and Learning</a></li>
+          <li><a href="#ch9">3.7 Chapters 9–10: Approximation</a></li>
+          <li><a href="#ch11">3.8 Chapter 11: Off-policy with Approximation</a></li>
+          <li><a href="#ch12">3.9 Chapter 12: Eligibility Traces</a></li>
+          <li><a href="#ch13">3.10 Chapter 13: Policy Gradients</a></li>
+        </ul>
+        <p>4. Evaluation</p>
+        <ul>
+          <li><a href="#baselines">4.1 Baselines</a></li>
+          <li><a href="#bar">4.2 The "Beats the Market" Bar</a></li>
+        </ul>
+        <p><a href="#results">5. Results</a></p>
+        <p><a href="#reproduce">6. Reproducing</a></p>
+        <p><a href="#references">References</a></p>
+      </div>
+
+      <!-- ================================================================== -->
+      <h2 id="intro">1. Introduction &amp; Problem Overview</h2>
+
+      <h3 id="market">1.1 The Market</h3>
+      <p>
+        Each market is called something like <em>"Bitcoin Up or Down, December 22, 4:15–4:20 AM ET"</em>. At the
+        open, the Chainlink BTC/USD price is recorded as the <strong>strike</strong>. Two tokens trade until the close:
+      </p>
+      <ul>
+        <li><strong class="up">UP</strong> pays $1 if BTC finishes at or above the strike, otherwise $0.</li>
+        <li><strong class="down">DOWN</strong> pays $1 if BTC finishes below the strike, otherwise $0.</li>
+      </ul>
+      <p>
+        A token's price is the market's probability estimate. UP at 62¢ means traders collectively give BTC a
+        62% chance of finishing above the strike. Buying UP at 62¢ is profitable on average only if the true
+        probability is above 62% <em>plus</em> the costs of trading.
+      </p>
+
+      <h3 id="objectives">1.2 Objectives</h3>
+      <ol>
+        <li>
+          <strong>Learn the book by building it.</strong> Implement each chapter's methods faithfully, from the
+          pseudocode, with no RL libraries.
+        </li>
+        <li>
+          <strong>Compare them fairly.</strong> Use the same data, fills, fees, and held-out windows for every
+          method.
+        </li>
+        <li>
+          <strong>Understand why each one wins or fails</strong> on a noisy, near-efficient market. Making money
+          isn't the goal; it's the bar each method is measured against.
+        </li>
+      </ol>
+
+      <h3 id="mdp">1.3 The Problem as an MDP</h3>
+      <p>
+        Each 5-minute window is one <strong>episode</strong>. The agent decides every second, so an episode has
+        \(T = 300\) steps; the step size is configurable.
+      </p>
+      <table>
+        <tr><th>Element</th><th>Definition</th></tr>
+        <tr>
+          <td>State \(S_t\)</td>
+          <td>
+            Gap to the strike (in standard deviations), time left, order-book quotes, momentum, volatility, and the
+            agent's position (flat, long UP, or long DOWN)
+          </td>
+        </tr>
+        <tr>
+          <td>Actions \(A_t\)</td>
+          <td><code>hold</code>, <code>buy_up</code>, <code>buy_down</code>, <code>close</code>; at most one share held</td>
+        </tr>
+        <tr>
+          <td>Reward \(R_{t+1}\)</td>
+          <td>
+            Cash flow: \(-(\text{ask} + \text{fee})\) on a buy, \(+(\text{bid} - \text{fee})\) on a close, and
+            \(+1\) at the end for a share on the winning side
+          </td>
+        </tr>
+        <tr>
+          <td>Return \(G_0\)</td>
+          <td>\(\sum_{t=0}^{T-1} R_{t+1}\): the window's profit or loss, undiscounted (\(\gamma = 1\))</td>
+        </tr>
+      </table>
+      <p>
+        The market doesn't react to a single share, so replaying recorded order books is a faithful simulator for
+        this action space.
+      </p>
+
+      <h3 id="hard">1.4 Why This Is Hard</h3>
+      <ul>
+        <li>
+          <strong>Near-efficiency.</strong> The order book already prices the probability of UP. Any edge is small
+          and must survive the bid–ask spread <em>and</em> a taker fee.
+        </li>
+        <li>
+          <strong>Delayed reward.</strong> Most of the reward arrives at resolution, up to 300 steps after the
+          decision that earned it.
+        </li>
+        <li>
+          <strong>Noise.</strong> The same state can resolve either way, and even a perfect policy loses many
+          windows.
+        </li>
+        <li>
+          <strong>Limited data.</strong> About 288 windows a day. That's plenty for tabular methods and thin for
+          large models.
+        </li>
+      </ul>
+
+      <!-- ================================================================== -->
+      <h2 id="data">2. Data</h2>
+
+      <h3 id="recording">2.1 Recording Ticks</h3>
+      <p>
+        The live board (in this repository) streams Chainlink BTC/USD prices and Polymarket's order book over
+        WebSockets. A recorder takes one snapshot per second and, when each window closes, uploads it to
+        Cloudflare R2 as one gzipped file. Seconds with no update are filled forward and flagged. Windows with an
+        unconfirmed strike or less than 90% coverage are excluded from training.
+      </p>
+      <pre><code>windows/2026/12/22/btc-updown-5m-1797930900.json.gz
+{ "price_to_beat": 97000.12, "outcome": "UP", "observed_seconds": 297,
+  "columns": { "second": [...], "btc": [...], "up_bid": [...], "up_ask": [...],
+               "down_bid": [...], "down_ask": [...], "observed": [...] } }</code></pre>
+
+      <h3 id="features">2.2 State Features</h3>
+      <p>Every feature at second \(t\) uses only data up to \(t\). The central one is the volatility-scaled gap:</p>
+      <p>\[ z_t = \frac{\text{BTC}_t - \text{strike}}{\sigma_t \sqrt{300 - t}} \]</p>
+      <p>
+        Here \(\sigma_t\) is BTC's per-second volatility over the last 60 seconds. \(z_t\) says how many standard
+        deviations of remaining movement separate BTC from the strike, which roughly determines the fair price
+        of UP. The other features are time left, the four best quotes, the UP spread, 10/30/60-second momentum,
+        and volatility.
+      </p>
+      <p>
+        <strong>Tabular chapters</strong> (2–8) discretise \((z, \text{time}, \text{UP price}, \text{position})\)
+        into \(9 \times 10 \times 5 \times 3 = 1{,}350\) states. <strong>Approximation chapters</strong> (9–13)
+        tile-code the continuous features instead.
+      </p>
+
+      <h3 id="fills">2.3 Fills and Fees</h3>
+      <p>
+        Buys fill at the recorded best ask and sells at the best bid. Polymarket charges takers a fee on these
+        markets of
+      </p>
+      <p>\[ \text{fee}(p) = r \cdot p\,(1-p) \text{ per share}, \qquad r = 0.05 \]</p>
+      <p>
+        That's 1.25¢ per share at 50¢, falling to nothing near 0¢ or $1. A round trip at 48/52 therefore costs about
+        6.5¢ per share before the market moves at all. The rate and an extra slippage cost are both configurable.
+      </p>
+
+      <h3 id="split">2.4 Train / Validation / Test Split</h3>
+      <p>
+        Windows are split by time, never shuffled: the oldest 70% for training, the next 15% for tuning, and the
+        newest 15% for a final report, run <strong>once per method</strong>. The test set is always in the future
+        of everything a method learned from.
+      </p>
+
+      <!-- ================================================================== -->
+      <h2 id="methods">3. Methods: Sutton &amp; Barto, Chapter by Chapter</h2>
+
+      <h3 id="book">3.0 How the Book Is Organised</h3>
+      <table>
+        <tr><th>Part</th><th>Chapters</th><th>Theme</th><th>Here</th></tr>
+        <tr>
+          <td>I. Tabular solution methods</td>
+          <td>2–8</td>
+          <td>One number per state or state–action pair</td>
+          <td>1,350 discrete states</td>
+        </tr>
+        <tr>
+          <td>II. Approximate solution methods</td>
+          <td>9–13</td>
+          <td>Learn a function that generalises across states</td>
+          <td>Tile-coded linear functions</td>
+        </tr>
+        <tr>
+          <td>III. Looking deeper</td>
+          <td>14–17</td>
+          <td>Psychology, neuroscience, applications, frontiers</td>
+          <td>Not implemented</td>
+        </tr>
+      </table>
+      <p>Part I moves along two axes:</p>
+      <ul>
+        <li>
+          <strong>How far ahead a method looks before it updates:</strong> one step (TD), \(n\) steps, or the
+          whole episode (Monte Carlo).
+        </li>
+        <li>
+          <strong>Whether it needs a model</strong> (dynamic programming, planning) or learns purely from
+          experience.
+        </li>
+      </ul>
+      <p>
+        Part II carries the same ideas over to function approximation, then adds eligibility traces and methods
+        that learn the policy directly.
+      </p>
+      <p>
+        <strong>The toy market.</strong> Every algorithm is first checked on a small synthetic market with a known
+        model, where dynamic programming gives the exact optimum. In that market, both sides are always quoted
+        near 50¢ regardless of where BTC is, which makes it deliberately mispriced. The checks run in the test
+        suite and are never reported as results.
+      </p>
+
+      <!-- ch 2 -->
+      <section class="chapter">
+        <h3 id="ch2">3.1 Chapter 2: Multi-armed Bandits</h3>
+        <p class="module">rl/chapters/ch02_bandits.py</p>
+        <h4>Background</h4>
+        <p>
+          The simplest reinforcement-learning problem: repeatedly choose among several options ("arms") with
+          unknown average payouts, and earn as much as possible. There are no states and no lasting consequences.
+          The difficulty is the <strong>exploration–exploitation trade-off</strong>. Exploiting means choosing what
+          looks best now; exploring means trying the others in case your estimates are wrong. The chapter
+          introduces the vocabulary every later chapter uses: action values, step sizes, and incremental updates.
+        </p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li>
+            <strong>Incremental action values:</strong> \(Q \leftarrow Q + \alpha\,(R - Q)\). With
+            \(\alpha = 1/n\) this is a sample average; a constant \(\alpha\) tracks a changing problem.
+          </li>
+          <li>
+            <strong>\(\varepsilon\)-greedy:</strong> exploit with probability \(1-\varepsilon\), otherwise act at
+            random. Optimistic initial values give early exploration for free.
+          </li>
+          <li>
+            <strong>UCB:</strong> choose \(\arg\max_a\, Q(a) + c\sqrt{\ln t / N(a)}\). Arms you know little about
+            get a bonus.
+          </li>
+          <li>
+            <strong>Gradient bandit:</strong> learn preferences \(H(a)\), act by softmax, and move preferences
+            toward arms whose reward beats a running baseline.
+          </li>
+          <li>
+            <strong>Contextual bandits:</strong> a separate bandit per situation. This is halfway to full RL.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          The problem shrinks to one decision per window. At a fixed second (60 by default), choose
+          <strong>skip</strong>, <strong>buy UP</strong>, or <strong>buy DOWN</strong> and hold to the end. The
+          context is the state at that moment. This removes timing entirely and isolates one question: given what
+          the market looks like at second 60, is either side underpriced?
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li>
+            <strong>This is the floor for every later chapter.</strong> Full RL agents can also choose <em>when</em>
+            to trade; they should beat a single well-timed entry.
+          </li>
+          <li><strong>Each pull is a whole window</strong> that pays almost all or nothing, so estimates are noisy.</li>
+          <li>
+            <strong>"Skip" earns exactly zero.</strong> Learning to skip everywhere is a valid conclusion: no edge
+            at that second.
+          </li>
+        </ul>
+      </section>
+
+      <!-- ch 3-4 -->
+      <section class="chapter">
+        <h3 id="ch4">3.2 Chapters 3–4: Finite MDPs and Dynamic Programming</h3>
+        <p class="module">rl/chapters/ch04_dp.py</p>
+        <h4>Background</h4>
+        <p>
+          <strong>Chapter 3</strong> defines the full problem as a <strong>Markov decision process</strong>:
+          states, actions, transition probabilities \(p(s', r \mid s, a)\), returns, policies, and value functions.
+          Its centrepiece is the <strong>Bellman equation</strong>: a state's value equals the expected reward plus
+          the value of wherever you land next.
+        </p>
+        <p>\[ v_\pi(s) = \sum_a \pi(a \mid s) \sum_{s', r} p(s', r \mid s, a)\,\big[r + \gamma\, v_\pi(s')\big] \]</p>
+        <p>
+          <strong>Chapter 4</strong> solves these equations when the model is known. <strong>Dynamic
+          programming</strong> sweeps over the states, repeatedly replacing each value with the right-hand side,
+          until nothing changes.
+        </p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li><strong>Policy evaluation:</strong> compute \(v_\pi\) by repeated Bellman backups.</li>
+          <li><strong>Policy improvement:</strong> acting greedily with respect to \(v_\pi\) is never worse.</li>
+          <li>
+            <strong>Policy iteration</strong> alternates the two and converges in a handful of rounds.
+            <strong>Value iteration</strong> folds improvement into every sweep using the Bellman
+            <em>optimality</em> equation.
+          </li>
+          <li>
+            <strong>Generalised policy iteration:</strong> evaluation and improvement chasing each other. Almost
+            every later method is a variation on it.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          Nobody hands you \(p(s', r \mid s, a)\) for a real market, so it is <strong>estimated by
+          counting</strong> transitions in the recorded windows. The market ignores a one-share trader, so any
+          exploration policy fills in the counts. Time only moves forward within a window, so every sweep
+          converges even without discounting. On the toy market the exact model is known, and DP gives the
+          optimum that all other chapters are measured against.
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li>
+            <strong>The answer is only as good as the model.</strong> DP finds the best policy <em>for the counted
+            model</em>. Rarely visited states have noisy counts, and DP exploits that noise confidently. This
+            chapter shows <strong>model bias</strong> most directly.
+          </li>
+          <li>
+            <strong>The discretisation decides everything.</strong> Coarse buckets hide the signal; fine ones
+            starve each state of data.
+          </li>
+        </ul>
+      </section>
+
+      <!-- ch 5 -->
+      <section class="chapter">
+        <h3 id="ch5">3.3 Chapter 5: Monte Carlo Methods</h3>
+        <p class="module">rl/chapters/ch05_monte_carlo.py</p>
+        <h4>Background</h4>
+        <p>
+          The first methods that learn <strong>from experience alone</strong>. Play a whole episode, then treat
+          the actual return after each state as a sample of its value. Averaging enough samples converges to the
+          truth, with no model and no bootstrapping.
+        </p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li>
+            <strong>Learn action values for control.</strong> Without a model you can't look one step ahead from
+            \(v\), so learn \(q(s,a)\) directly.
+          </li>
+          <li>
+            <strong>Exploration comes back.</strong> A greedy policy never tries some actions. The fixes are
+            <strong>exploring starts</strong> (begin in random state–action pairs) or
+            <strong>\(\varepsilon\)-soft</strong> policies.
+          </li>
+          <li>
+            <strong>Off-policy learning:</strong> learn about a target policy \(\pi\) from data generated by a
+            behaviour policy \(b\), reweighting returns by
+            \(\rho = \prod_k \pi(A_k \mid S_k) / b(A_k \mid S_k)\). <em>Ordinary</em> importance sampling is
+            unbiased but high-variance; <em>weighted</em> importance sampling is slightly biased and much more
+            stable.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          The return is literally the rest of the window's profit or loss. Monte Carlo needs no Markov assumption,
+          which helps if the features miss something. Exploring starts only work on the toy market, because a
+          recorded window can't be started in an arbitrary state. Off-policy learning lets an agent learn from how
+          the <strong>rule-based strategies</strong> traded: each one becomes an \(\varepsilon\)-soft behaviour
+          policy.
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li><strong>Variance:</strong> the return at second 1 carries 299 seconds of noise.</li>
+          <li>
+            <strong>Slow off-policy control:</strong> it learns only from the tail of each episode after the last
+            non-greedy action.
+          </li>
+        </ul>
+      </section>
+
+      <!-- ch 6 -->
+      <section class="chapter">
+        <h3 id="ch6">3.4 Chapter 6: Temporal-Difference Learning</h3>
+        <p class="module">rl/chapters/ch06_td.py</p>
+        <h4>Background</h4>
+        <p>
+          The authors call this the idea most central and novel to reinforcement learning. TD learning combines
+          Monte Carlo's learning from raw experience with dynamic programming's <strong>bootstrapping</strong>:
+          update an estimate toward the reward <em>plus your current estimate of the next state</em>, without
+          waiting for the episode to end.
+        </p>
+        <p>\[ \delta_t = R_{t+1} + \gamma\, V(S_{t+1}) - V(S_t), \qquad V(S_t) \leftarrow V(S_t) + \alpha\, \delta_t \]</p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li>
+            <strong>Bias vs. variance:</strong> TD targets lean on estimates, which adds bias, but they are far
+            less noisy than full returns and usually learn faster.
+          </li>
+          <li>
+            <strong>Sarsa</strong> (on-policy): target \(R + Q(S', A')\), using the action actually taken next.
+          </li>
+          <li>
+            <strong>Q-learning</strong> (off-policy): target \(R + \max_a Q(S', a)\). It learns the greedy
+            policy's values whatever the agent actually does.
+          </li>
+          <li>
+            <strong>Expected Sarsa:</strong> uses the expected next value under the policy, which removes the
+            sampling noise of \(A'\).
+          </li>
+          <li>
+            <strong>Double Q-learning:</strong> a maximum over noisy estimates is biased upward. Two independent
+            estimates, one choosing and one evaluating, remove the bias.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          <strong>Maximisation bias matters here.</strong> Most actions are really worth about zero, and noise
+          makes some look positive, so Q-learning tends to find phantom edges. Double Q-learning is the check.
+          Sarsa versus Q-learning is also a question of risk: Sarsa values the exploring policy it actually
+          follows, random trades included.
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li>
+            <strong>Values near zero are a finding, not a bug:</strong> they mean the market prices those states
+            correctly.
+          </li>
+        </ul>
+      </section>
+
+      <!-- ch 7 -->
+      <section class="chapter">
+        <h3 id="ch7">3.5 Chapter 7: n-step Bootstrapping</h3>
+        <p class="module">rl/chapters/ch07_nstep.py</p>
+        <h4>Background</h4>
+        <p>
+          One-step TD and Monte Carlo are two ends of a spectrum. Use \(n\) real rewards, then bootstrap from the
+          estimate \(n\) steps ahead:
+        </p>
+        <p>\[ G_{t:t+n} = R_{t+1} + R_{t+2} + \dots + R_{t+n} + V(S_{t+n}) \]</p>
+        <p>Intermediate values of \(n\) often beat both ends.</p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li><strong>Larger \(n\):</strong> less bias, more variance. <strong>n-step Sarsa</strong> is the control version.</li>
+          <li>
+            <strong>Tree backup:</strong> off-policy without importance sampling. Take the expectation over the
+            actions not taken, and follow only the action that was taken.
+          </li>
+          <li>
+            <strong>\(Q(\sigma)\):</strong> chooses per step between sampling (\(\sigma = 1\), like Sarsa) and
+            expectation (\(\sigma = 0\), like tree backup). It unifies the chapter.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          \(n\) sets how many seconds of real outcome a decision sees before trusting estimates. With 1-second
+          steps, \(n = 4\) is only four seconds. The interesting comparison varies \(n\) and the step size
+          together: \(n = 10\) with 10-second steps covers 100 seconds.
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li><strong>The best \(n\) depends on \(\alpha\)</strong>, so sweep them together.</li>
+        </ul>
+      </section>
+
+      <!-- ch 8 -->
+      <section class="chapter">
+        <h3 id="ch8">3.6 Chapter 8: Planning and Learning with Tabular Methods</h3>
+        <p class="module">rl/chapters/ch08_planning.py</p>
+        <h4>Background</h4>
+        <p>
+          This chapter joins the model-based thread (DP) and the model-free thread (MC, TD).
+          <strong>Planning</strong> means using a model to imagine experience and learning from it as if it were
+          real. Learning the model from real experience as you go gets more out of every real step.
+        </p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li>
+            <strong>Dyna-Q:</strong> after each real step, update \(Q\), update the model, then run \(n\) planning
+            updates on transitions drawn from the model.
+          </li>
+          <li>
+            <strong>Dyna-Q+:</strong> when the world changes, the model goes stale. A bonus
+            \(\kappa\sqrt{\tau}\) rewards re-checking pairs not tried in \(\tau\) steps.
+          </li>
+          <li>
+            <strong>Prioritized sweeping:</strong> plan where it matters. Queue the updates that would change
+            values most, then queue their predecessors.
+          </li>
+          <li>
+            <strong>Monte Carlo tree search:</strong> plan at the moment of decision, growing a search tree from
+            the current state with simulations and a UCB-style rule.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          The book states Dyna-Q for deterministic worlds. This market is stochastic, so the model is the
+          count-based empirical distribution, and planning samples from it. Dyna-Q+ has a natural reading here:
+          market regimes shift with volatility, liquidity, and time of day, so last week's model may be stale.
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li><strong>Planning multiplies data efficiency</strong>, and model errors along with it.</li>
+          <li><strong>MCTS is the most compute-hungry method</strong> in the project.</li>
+        </ul>
+      </section>
+
+      <!-- ch 9-10 -->
+      <section class="chapter">
+        <h3 id="ch9">3.7 Chapters 9–10: On-policy Prediction and Control with Approximation</h3>
+        <p class="module">rl/chapters/ch09_10_approx.py</p>
+        <h4>Background</h4>
+        <p>
+          Real problems have too many states for a table, and most are never seen twice.
+          <strong>Function approximation</strong> learns a parameterised \(\hat v(s, \mathbf{w})\) so that learning
+          about one state <strong>generalises</strong> to similar ones. Chapter 9 covers prediction; chapter 10
+          covers control and the <strong>average-reward</strong> view of tasks that never end.
+        </p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li>
+            <strong>Gradient Monte Carlo</strong> is true stochastic gradient descent toward actual returns.
+            <strong>Semi-gradient TD</strong> treats its bootstrapped target as fixed. It isn't a true gradient,
+            but it's faster and converges for linear methods on-policy.
+          </li>
+          <li>
+            <strong>Linear methods:</strong> \(\hat v = \mathbf{w}^\top \mathbf{x}(s)\). They're simple,
+            understood, and fast.
+          </li>
+          <li>
+            <strong>Tile coding:</strong> overlay several offset grids on the input space. Each grid contributes
+            one active binary feature, giving cheap, local generalisation.
+          </li>
+          <li>
+            <strong>Average reward:</strong> for continuing tasks, maximise reward per step. <em>Differential</em>
+            values measure how much better than average a state is.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          The tabular state can't tell second 31 from second 59, or a gap of \(0.6\sigma\) from \(0.9\sigma\). Tile
+          coding over (gap, time left, UP price), with position and action hashed in, generalises smoothly across
+          those continuous inputs. The average-reward view fits trading well: back-to-back windows form one
+          continuing stream, and dollars per decision is a natural objective.
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li>
+            <strong>Tile resolution is the new discretisation knob</strong>: softer than buckets, but still a
+            choice.
+          </li>
+          <li><strong>Approximation bias:</strong> one tile spanning very different states blends their values.</li>
+        </ul>
+      </section>
+
+      <!-- ch 11 -->
+      <section class="chapter">
+        <h3 id="ch11">3.8 Chapter 11: Off-policy Methods with Approximation</h3>
+        <p class="module">rl/chapters/ch11_off_policy.py</p>
+        <h4>Background</h4>
+        <p>
+          The book's most theoretical chapter. Combining <strong>function approximation</strong>,
+          <strong>bootstrapping</strong>, and <strong>off-policy training</strong> can make ordinary methods
+          diverge, with weights running off to infinity even on tiny problems. The authors call this combination
+          the <strong>deadly triad</strong>. The chapter explains why it happens and presents methods that stay
+          stable.
+        </p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li><strong>Per-step importance sampling:</strong> \(\rho_t = \pi(A_t \mid S_t) / b(A_t \mid S_t)\) scales each update.</li>
+          <li>
+            <strong>Projected Bellman error:</strong> TD's fixed point minimises it. The plain Bellman error can't
+            even be learned from data alone.
+          </li>
+          <li>
+            <strong>Gradient-TD (GTD2, TDC):</strong> true stochastic gradient descent on the projected Bellman
+            error, using a second set of weights. They're stable but often slow.
+          </li>
+          <li>
+            <strong>Emphatic TD:</strong> reweights updates with a <em>follow-on trace</em> so they match what
+            on-policy training would see, which restores stability.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          This is the chapter for asking "how would a different strategy have done, judged from data our current
+          strategies generated?" The behaviour can be any \(\varepsilon\)-soft rule strategy and the target a
+          greedy learned agent. These methods <em>estimate</em> \(v_\pi\); they don't improve \(\pi\).
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li><strong>Gradient-TD converges slowly</strong>, as the book warns.</li>
+          <li>
+            <strong>\(\rho\) explodes when behaviour and target disagree</strong>, and emphatic traces can grow over
+            long episodes.
+          </li>
+        </ul>
+      </section>
+
+      <!-- ch 12 -->
+      <section class="chapter">
+        <h3 id="ch12">3.9 Chapter 12: Eligibility Traces</h3>
+        <p class="module">rl/chapters/ch12_traces.py</p>
+        <h4>Background</h4>
+        <p>
+          An efficient way to get the whole \(n\)-step spectrum without storing \(n\) steps. An
+          <strong>eligibility trace</strong> \(\mathbf{z}\) is a fading memory of which features were recently
+          active. Every TD error updates all of them in proportion to their trace, so credit flows backward
+          immediately.
+        </p>
+        <p>\[ \mathbf{z}_t = \gamma\lambda\, \mathbf{z}_{t-1} + \nabla \hat v(S_t, \mathbf{w}), \qquad \mathbf{w} \leftarrow \mathbf{w} + \alpha\, \delta_t\, \mathbf{z}_t \]</p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li>
+            <strong>The \(\lambda\)-return</strong> averages all \(n\)-step returns with weights decaying by
+            \(\lambda\). \(\lambda = 0\) is TD(0) and \(\lambda = 1\) is Monte Carlo.
+          </li>
+          <li>
+            <strong>Forward vs. backward view:</strong> the \(\lambda\)-return (looking ahead) is computed
+            incrementally with traces (looking back).
+          </li>
+          <li>
+            <strong>Accumulating vs. replacing traces</strong>, and <strong>true online
+            Sarsa(\(\lambda\))</strong>, whose corrected "dutch" trace exactly matches the online
+            \(\lambda\)-return.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          <strong>This is the chapter best suited to delayed reward.</strong> An entry at second 40 mostly pays off
+          at second 300. With traces, the payoff reaches the entry decision in one update instead of crawling back
+          a step at a time. \(\lambda\) is the dial for how far back credit should reach.
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li><strong>Sweep \(\lambda\):</strong> values of 0.7–0.95 typically beat both ends.</li>
+        </ul>
+      </section>
+
+      <!-- ch 13 -->
+      <section class="chapter">
+        <h3 id="ch13">3.10 Chapter 13: Policy Gradient Methods</h3>
+        <p class="module">rl/chapters/ch13_policy_gradient.py</p>
+        <h4>Background</h4>
+        <p>
+          Every earlier method learns values and derives a policy from them. Policy gradient methods
+          <strong>learn the policy itself</strong>, a probability distribution \(\pi(a \mid s, \boldsymbol\theta)\),
+          by gradient ascent on expected return. The <strong>policy gradient theorem</strong> makes this practical:
+          the gradient doesn't depend on how the policy changes the state distribution.
+        </p>
+        <p>\[ \boldsymbol\theta \leftarrow \boldsymbol\theta + \alpha\,\big(G_t - b(S_t)\big)\,\nabla \ln \pi(A_t \mid S_t, \boldsymbol\theta) \]</p>
+        <h4>Key ideas</h4>
+        <ul>
+          <li>
+            <strong>Softmax over action preferences</strong>
+            \(h(s,a) = \boldsymbol\theta^\top \mathbf{x}(s,a)\). The policy can stay stochastic or become nearly
+            deterministic.
+          </li>
+          <li>
+            <strong>REINFORCE:</strong> raise the probability of each action taken in proportion to the return
+            that followed.
+          </li>
+          <li>
+            <strong>Baselines</strong> subtract a learned state value. This leaves the expected gradient unchanged
+            but greatly reduces variance.
+          </li>
+          <li>
+            <strong>Actor–critic:</strong> replace the return with a bootstrapped TD error from a learned critic.
+            Traces can be added to both actor and critic.
+          </li>
+        </ul>
+        <h4>On this market</h4>
+        <p>
+          In a noisy, near-efficient market, a well-calibrated <em>probability</em> of entering may beat a hard
+          rule. Illegal actions, such as buying while already holding, are masked out of the softmax.
+        </p>
+        <h4>What to watch for</h4>
+        <ul>
+          <li>
+            <strong>Plain REINFORCE is noisy</strong> with 300-step, all-or-nothing episodes. The baseline and
+            critic versions should learn noticeably faster.
+          </li>
+        </ul>
+      </section>
+
+      <div class="callout">
+        <strong>Chapters 14–17</strong> (psychology, neuroscience, applications, frontiers) are context rather than
+        algorithms and aren't implemented. Chapter 16's case studies, including TD-Gammon, Atari, and AlphaGo, are
+        still worth reading for how these methods scale.
+      </div>
+
+      <!-- ================================================================== -->
+      <h2 id="evaluation">4. Evaluation</h2>
+
+      <h3 id="baselines">4.1 Baselines</h3>
+      <p>
+        Nine hand-written strategies, which already run live on the board, are replayed through the same
+        environment with identical fills and fees. Examples include a 99¢ near-resolution sniper, a
+        MACD/RSI/VWAP momentum confluence, an ETH lead–lag rule, and three "lottery ticket" variants that buy the
+        cheap side, for eleven books in total. Never trading earns exactly zero, which is the floor.
+      </p>
+
+      <h3 id="bar">4.2 The "Beats the Market" Bar</h3>
+      <p>On the held-out test windows, a method beats the market only if all three hold:</p>
+      <ol>
+        <li>Its mean profit per window after fees is <strong>positive</strong>.</li>
+        <li>The <strong>bootstrap 95% confidence interval</strong> of that mean excludes zero.</li>
+        <li>
+          It is <strong>ahead of the best baseline</strong> on the same windows, judged by a paired bootstrap of
+          the per-window differences.
+        </li>
+      </ol>
+
+      <!-- ================================================================== -->
+      <h2 id="results">5. Results</h2>
+      <div id="results-body">
+        <div class="callout">
+          <strong>No results yet.</strong> Every method is implemented and passes its toy-market checks. Training on
+          real data starts once enough windows have been recorded. Rows appear here automatically when results
+          are exported.
+        </div>
+      </div>
+
+      <!-- ================================================================== -->
+      <h2 id="reproduce">6. Reproducing</h2>
+      <pre><code># download recorded windows from Cloudflare R2
+uv run python -m data.r2_store
+
+# train one method, evaluate on the validation block, save the result
+uv run python -m rl.chapters.ch06_td --env market --method q_learning --save
+
+# once per method: evaluate on the held-out test block
+uv run python -m rl.chapters.ch06_td --env market --method q_learning --final --save
+
+# copy saved results into this site
+uv run python -m rl.publish</code></pre>
+      <p>
+        Swap <code>--env market</code> for <code>--env toy</code> to check a method on the synthetic market.
+        Other flags: <code>--episodes</code>, <code>--seed</code>, <code>--step-seconds</code>,
+        <code>--fee-rate</code>, <code>--slippage</code>.
+      </p>
+
+      <h2 id="references">References</h2>
+      <ol>
+        <li>
+          Sutton, R. S. &amp; Barto, A. G. (2018). <em>Reinforcement Learning: An Introduction</em>, 2nd ed. MIT
+          Press. <a href="http://incompleteideas.net/book/the-book-2nd.html">Free online edition</a>.
+        </li>
+        <li>Polymarket documentation: <a href="https://docs.polymarket.com/trading/fees">Trading fees</a>.</li>
+        <li>Chainlink Data Streams: BTC/USD, via Polymarket's real-time data socket.</li>
+      </ol>
+
+      <footer>
+        Source, design notes, and code:
+        <a href="https://github.com/justTej100/polymarket-and-5-min-btc">github.com/justTej100/polymarket-and-5-min-btc</a>.
+        Paper trading only; nothing here is financial advice.
+      </footer>
+    </main>
+
+    <script src="assets/site.js"></script>
+  </body>
+</html>
