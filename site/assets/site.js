@@ -58,6 +58,21 @@
   window.addEventListener("scroll", highlightCurrent, { passive: true });
   highlightCurrent();
 
+  // MathJax typesets after the browser has jumped to #section, which pushes
+  // content down; jump again once the equations are drawn.
+  function rejumpToHash() {
+    var target = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (target) target.scrollIntoView({ behavior: "instant", block: "start" });
+  }
+  window.addEventListener("load", function () {
+    var mj = window.MathJax;
+    if (mj && mj.startup && mj.startup.promise) {
+      mj.startup.promise.then(rejumpToHash);
+    } else {
+      rejumpToHash();
+    }
+  });
+
   // ---- results --------------------------------------------------------------
 
   function fmt(value, digits) {
