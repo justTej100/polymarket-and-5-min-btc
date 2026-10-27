@@ -65,7 +65,8 @@ chapters (9–13) can use all of them.
 - **Order book:** UP and DOWN best bid and ask, and the spread.
 - **Momentum and volatility:** recent BTC returns over several lookbacks, and
   realised volatility.
-- **Excluded:** ETH cross-market features.
+- **Excluded:** ETH cross-market features. ETH is still recorded, so this
+  can be revisited without losing data.
 
 Note: at 1-second resolution, tabular methods need coarse time buckets. That
 tension is the motivation for tile coding in chapter 9.
@@ -73,9 +74,9 @@ tension is the motivation for tile coding in chapter 9.
 ### Fills and costs
 
 - **Buys** fill at the recorded best ask; **sells** at the recorded best bid.
-- **Fee:** a configurable per-trade fee/slippage setting. Its default is
-  Polymarket's current fee for these markets, to be checked when the setting
-  is built.
+- **Fee:** Polymarket's taker fee, `fee = fee_rate × p × (1 − p)` per share,
+  with `fee_rate = 0.05` for BTC up/down markets (docs.polymarket.com, Dec
+  2026). Both `--fee-rate` and an extra `--slippage` are configurable.
 - Fill sizes ignore order-book depth (one fixed unit).
 
 ### Model, for model-based chapters
@@ -173,6 +174,7 @@ polymarket-and-5-min-btc/
 ├── docs/
 │   └── DESIGN.md              # this file
 ├── data/                      # recorded market data, shared by the app and rl/
+│   ├── window.py              # the window file format (gzipped columnar JSON)
 │   ├── r2_store.py            # upload/list/download window files on R2
 │   ├── dataset.py             # load windows, chronological train/val/test split
 │   └── cache/                 # local copies of R2 window files (gitignored)
@@ -182,17 +184,23 @@ polymarket-and-5-min-btc/
 │   ├── feed/
 │   │   └── recorder.py        # 1s snapshots, one file per window uploaded to R2
 │   ├── strategies/
-│   │   └── rl_policy.py       # wraps a trained RL policy as a Strategy
+│   │   └── rl_policy.py       # (later) wraps a trained RL policy as a Strategy
 │   └── static/                # board UI (+ /rl page)
 ├── rl/                        # the Sutton & Barto package
+│   ├── core.py                # action selection and episode loops
+│   ├── approx.py              # tile coding for chapters 9-13
+│   ├── cli.py                 # shared --env/--episodes flags and reporting
+│   ├── results.py             # writes rl/results/<chapter>/<method>.json
 │   ├── env/
+│   │   ├── core.py            # actions, observations, legality
 │   │   ├── market_env.py      # reset()/step() replay over recorded windows
 │   │   ├── toy_env.py         # tiny env for checking each algorithm learns
 │   │   ├── features.py        # gap/vol, time, position, book, momentum
+│   │   ├── discretize.py      # discrete states for the tabular chapters
 │   │   └── fills.py           # bid/ask fills + configurable fee
 │   ├── model/
 │   │   └── empirical.py       # counted p(s', r | s, a) for DP and Dyna
-│   ├── chapters/              # one script per chapter: ch02_bandits.py ... ch13_policy_gradient.py
+│   ├── chapters/              # one module per chapter: ch02_bandits.py ... ch13_policy_gradient.py
 │   ├── eval/
 │   │   ├── metrics.py         # held-out P&L, bootstrap confidence intervals
 │   │   └── baselines.py       # the 9 rule strategies replayed on the same windows
@@ -218,3 +226,8 @@ polymarket-and-5-min-btc/
    - toy environment.
 4. Per-chapter algorithm scaffolding and the shared evaluation module.
 5. Static results-site skeleton for GitHub Pages.
+
+Steps 1–4 are done: every chapter's methods are implemented and checked on
+the toy env by the test suite, with no training on real data yet. Still to
+come: the results site (step 5), and `polymarket/strategies/rl_policy.py`
+once there is a trained policy worth putting on the board.

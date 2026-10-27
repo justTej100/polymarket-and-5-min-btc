@@ -113,6 +113,20 @@ Safety rails:
 - Confirm click, $500 max per trade, FOK market orders via `py-clob-client`.
 - Strategies marked `copyable = False` (all RL policies) can never be copied.
 
+## Recording ticks for RL
+
+The server can save every finished 5-minute window (one snapshot per second)
+as a gzipped file, for the reinforcement-learning project in `rl/`. Set the
+`R2_*` variables in `.env` to upload to Cloudflare R2, or `RECORDER_LOCAL_DIR`
+to write to a local folder. With neither, recording is off. Download
+recordings for training with `uv run python -m data.r2_store`.
+
+## Reinforcement learning
+
+`rl/` implements the methods of Sutton & Barto, chapters 2–13, against
+recorded windows. The 9 rule strategies are the baselines. See
+[rl/README.md](rl/README.md) and [docs/DESIGN.md](docs/DESIGN.md).
+
 ## Tests
 
 ```bash
