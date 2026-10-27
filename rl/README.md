@@ -2,7 +2,9 @@
 
 Every major method from *Reinforcement Learning: An Introduction* (2nd ed.),
 implemented from scratch in NumPy against Polymarket's 5-minute BTC Up/Down
-markets. Design decisions: [docs/DESIGN.md](../docs/DESIGN.md).
+markets. Design decisions: [docs/DESIGN.md](../docs/DESIGN.md). Background
+for every chapter (the idea, how it maps onto this market, what to watch for)
+and the results are on the [project site](https://justtej100.github.io/polymarket-and-5-min-btc/), built from `site/`.
 
 ## Status
 

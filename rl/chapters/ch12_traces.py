@@ -11,6 +11,8 @@ the whole window. lambda = 0 is one-step TD; lambda = 1 approaches Monte Carlo.
                               lambda-return (12.8)
 
 Traces are dense arrays over the tile table, decayed every step (gamma = 1).
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch12
 """
 
 from __future__ import annotations

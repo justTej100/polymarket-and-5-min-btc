@@ -14,6 +14,8 @@ methods here are linear in tile-coded features (rl/approx.py).
 
 Step sizes are given per feature vector: alpha is divided by the number of
 active tiles, as the book does.
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch9
 """
 
 from __future__ import annotations

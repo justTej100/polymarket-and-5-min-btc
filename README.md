@@ -125,7 +125,9 @@ recordings for training with `uv run python -m data.r2_store`.
 
 `rl/` implements the methods of Sutton & Barto, chapters 2–13, against
 recorded windows. The 9 rule strategies are the baselines. See
-[rl/README.md](rl/README.md) and [docs/DESIGN.md](docs/DESIGN.md).
+[rl/README.md](rl/README.md), [docs/DESIGN.md](docs/DESIGN.md), and the
+[project site](https://justtej100.github.io/polymarket-and-5-min-btc/): chapter-by-chapter background and results, published
+from `site/` by GitHub Pages. Refresh its results with `uv run python -m rl.publish`.
 
 ## Tests
 

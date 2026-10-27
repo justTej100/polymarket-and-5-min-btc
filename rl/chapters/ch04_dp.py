@@ -12,6 +12,8 @@ here converges.
 The model format is P[s][a] = [(prob, s', reward, done), ...]. A `done`
 transition is worth its reward only: the value after the end is zero. An
 (s, a) with no transitions (unseen in data) is treated as unavailable.
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch4
 """
 
 from __future__ import annotations

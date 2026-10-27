@@ -131,6 +131,9 @@ tension is the motivation for tile coding in chapter 9.
 
 ## 8. Methods by chapter
 
+Background on each chapter, and how it applies to this market, is on the
+[project site](https://justtej100.github.io/polymarket-and-5-min-btc/) (source in `site/index.html`).
+
 | Ch | Methods | Notes |
 | --- | --- | --- |
 | 2 | ε-greedy, UCB, gradient bandit | Contextual entry decision at window open (enter UP / DOWN / skip) |
@@ -191,6 +194,7 @@ polymarket-and-5-min-btc/
 │   ├── approx.py              # tile coding for chapters 9-13
 │   ├── cli.py                 # shared --env/--episodes flags and reporting
 │   ├── results.py             # writes rl/results/<chapter>/<method>.json
+│   ├── publish.py             # copies results into site/data/results.json
 │   ├── env/
 │   │   ├── core.py            # actions, observations, legality
 │   │   ├── market_env.py      # reset()/step() replay over recorded windows
@@ -206,7 +210,7 @@ polymarket-and-5-min-btc/
 │   │   └── baselines.py       # the 9 rule strategies replayed on the same windows
 │   └── results/               # saved JSON results that feed the site
 ├── site/                      # static paper-style results site (GitHub Pages)
-│   ├── index.html
+│   ├── index.html             # the paper: background per chapter + results table
 │   ├── assets/
 │   └── data/                  # results copied from rl/results/
 ├── tests/
@@ -228,6 +232,8 @@ polymarket-and-5-min-btc/
 5. Static results-site skeleton for GitHub Pages.
 
 Steps 1–4 are done: every chapter's methods are implemented and checked on
-the toy env by the test suite, with no training on real data yet. Still to
-come: the results site (step 5), and `polymarket/strategies/rl_policy.py`
-once there is a trained policy worth putting on the board.
+the toy env by the test suite, with no training on real data yet. Step 5 has a
+first version: `site/` holds the paper page with background for every
+chapter, and its results table fills in from `rl.publish`. Still to come:
+`polymarket/strategies/rl_policy.py`, once there is a trained policy worth
+putting on the board.

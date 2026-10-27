@@ -15,6 +15,8 @@ the return from step t is just the rest of the window's P&L.
                                 (5.7). On recorded data the behaviour can be
                                 an epsilon-soft rule strategy
                                 (rl/eval/baselines.RulePolicy.probs).
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch5
 """
 
 from __future__ import annotations

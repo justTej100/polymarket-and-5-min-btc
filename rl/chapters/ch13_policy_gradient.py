@@ -12,6 +12,8 @@ actions masked out. For a softmax-linear policy
     actor_critic_traces         actor and critic with eligibility traces (13.5)
 
 gamma = 1, so the book's gamma^t factors are all 1.
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch13
 """
 
 from __future__ import annotations

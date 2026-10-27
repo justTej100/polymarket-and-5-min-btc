@@ -11,6 +11,8 @@ search" (2.9) built from the chapter's methods:
     gradient_bandit  softmax preferences with an average-reward baseline (2.8)
 
 Optimistic initial values (2.6) are epsilon_greedy(initial=...).
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch2
 """
 
 from __future__ import annotations

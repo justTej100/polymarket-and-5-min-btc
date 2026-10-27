@@ -10,6 +10,8 @@ Bootstrapped one-step updates, learned during the window instead of after it.
 
 All control methods act epsilon-greedily over legal actions; a terminal
 transition bootstraps from zero.
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch6
 """
 
 from __future__ import annotations

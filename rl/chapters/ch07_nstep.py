@@ -13,6 +13,8 @@ knob that decides how far credit for a good entry travels back.
 
 Episodes are stored whole (at most 300 steps), which keeps the indexing
 identical to the book's pseudocode.
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch7
 """
 
 from __future__ import annotations

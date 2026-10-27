@@ -12,6 +12,8 @@ tile-coded features; rho = pi(a|s) / b(a|s) is the per-step importance ratio.
     emphatic_td0                   emphatic TD with a follow-on trace (11.8)
 
 Episodic with gamma = 1: the follow-on trace restarts every window.
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch11
 """
 
 from __future__ import annotations

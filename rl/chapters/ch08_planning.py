@@ -12,6 +12,8 @@ samples from it (the generalisation the book suggests in 8.2 and 8.4).
                            back through predecessors (8.4)
     mcts_policy            decision-time planning: UCT Monte Carlo tree search
                            over a model at every step (8.11)
+
+Background: https://justtej100.github.io/polymarket-and-5-min-btc/#ch8
 """
 
 from __future__ import annotations
